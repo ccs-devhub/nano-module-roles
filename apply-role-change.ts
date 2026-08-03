@@ -89,7 +89,7 @@ type DividerResync = (
   bot: Client,
   guild_id: string,
   user_id: string
-) => Promise<void>;
+) => Promise<boolean>;
 
 let divider_resync: DividerResync | null = null;
 

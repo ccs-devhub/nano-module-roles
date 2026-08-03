@@ -357,13 +357,17 @@ async function handleSyncDividers(
       continue;
     }
 
-    await resyncMemberDividers(
+    const CHANGED = await resyncMemberDividers(
       interaction.client,
       guild_id,
       _member.id
     );
+
     checked += 1;
-    fixed += 1;
+
+    if (CHANGED) {
+      fixed += 1;
+    }
   }
 
   await interaction.editReply(card(

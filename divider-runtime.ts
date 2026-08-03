@@ -19,12 +19,12 @@ export async function resyncMemberDividers(
   bot: Client,
   guild_id: string,
   user_id: string
-): Promise<void> {
+): Promise<boolean> {
   const CONFIG = bot.services.guild_store
     .getGuildModuleConfig<RolesConfig>(guild_id, MODULE_NAME);
 
   if (!CONFIG.enabled || CONFIG.sections.length === 0) {
-    return;
+    return false;
   }
 
   const LOGGER = getModuleLogger(MODULE_NAME);
@@ -50,13 +50,13 @@ export async function resyncMemberDividers(
     );
   } catch {
     /* 10007: the member left between the change and the resync. */
-    return;
+    return false;
   }
 
   const DELTA = dividerDelta(CONFIG.sections, held);
 
   if (DELTA.add.length === 0 && DELTA.remove.length === 0) {
-    return;
+    return false;
   }
 
   /* EX7: a divider must carry ZERO permissions — one with any
@@ -93,7 +93,7 @@ export async function resyncMemberDividers(
   }
 
   if (ADD.length === 0 && DELTA.remove.length === 0) {
-    return;
+    return false;
   }
 
   const RESULT = await applyRoleChange(
@@ -111,7 +111,9 @@ export async function resyncMemberDividers(
       { guild_id, user_id, error: RESULT.error },
       'Divider resync could not apply its delta'
     );
+    return false;
   }
+  return true;
 }
 
 /* Wire the box-2 seam the moment this file loads with the module. */
