@@ -1,0 +1,139 @@
+#+TITLE: The nano-module-roles Manual
+#+AUTHOR: Cristian D. Moreno - Kyonax (Cyber Code Syndicate)
+#+OPTIONS: toc:t num:t H:3
+#+LANGUAGE: en
+
+This manual documents every user-facing part of the roles module.
+The [[file:README.org][README]] is the quickstart. Under the
+single-source rule the command reference below mirrors the help
+metadata =/help roles= renders, and the config reference mirrors
+the zod schema the module validates with.
+
+* Architecture
+
+** The ledger and the one write path
+Every grant or revoke the module performs flows through one write
+path: refusals are decided before any mutation (managed roles, the
+base role, configured sanction roles, anything at or above the
+bot's own highest role), the member's expected set stamps a
+suppression map so the module recognizes its own gateway echoes,
+the mutation is a single PATCH, and the ledger records who got
+what, from which source, granted by whom. The ledger is LIVE
+state: rows leave when the role leaves or the member leaves.
+Snapshots carry history. Work per member is serialized; different
+members never wait on each other.
+
+** Panels
+Panels are declared in config and frozen into a database row at
+publish time; runtime reads the row, never live config. Reaction
+picks match custom emojis by id and unicode by exact literal.
+Every pick re-evaluates the server-side gates (account age, guild
+tenure, sanction refusal), exclusive panels swap in one delta, a
+full panel undoes the reaction and notifies the member. Buttons
+validate every press against the published row so a forged
+component cannot name a foreign role. A panel whose message
+vanished is marked broken and shows in the module health until
+refreshed.
+
+** Rules
+Derivation rules run behind every applied change, one cascade step
+per external change. A matched revoke wins, any matched grant
+holds, and a grant that stopped matching removes the role only
+under the enforce law: =grant_only= touches nothing it did not
+grant itself, =strict= removes regardless of source. Level
+conditions with no leveling module evaluate false and degrade the
+health rather than guessing.
+
+** Sections and the divider law
+Sections are declared in order, top to bottom. A member holds the
+divider of every section they belong to except the topmost one, so
+a held top divider never sits above the member's highest tag role
+and steals the name colour. Managed roles count as membership. A
+divider carrying any permission is refused by the frame check and
+reported, never granted.
+
+** Departures and rejoins
+A leave writes one snapshot row: held roles with managed ones
+marked, the reason attributed without guessing (ban with its audit
+actor in either event order, a fresh kick with its executor,
+unknown as a first-class answer when the audit log cannot be
+read), and the ledger rows released. A rejoin with a pending
+snapshot arms a settle one-shot, re-arms while onboarding picks
+are still landing, then restores as an additive union: everything
+currently held is kept, stored roles return except managed ones,
+the never-restore list, deleted roles (named in the member
+notice), and roles whose permissions have grown into the
+privileged denylist since the snapshot. Active sanctions are
+always re-applied inside the same PATCH.
+
+** Catch-up and the sweep
+Four reconcile tasks run at boot and enable: the panel diff heals
+reactions against the ledger in both directions, the join catch-up
+replays the join pipeline for downtime joiners, missed leaves
+snapshot from the ledger, and drift adoption converges the ledger
+database-only. The full sweep (rules and dividers for every
+member) runs only on the owner-confirmed manual reconcile pass.
+
+* Command reference
+
+All under the single =/roles= command, Manage Roles by default,
+every reply ephemeral.
+
+| Path                     | What it does                                              |
+|--------------------------+-----------------------------------------------------------|
+| =grant <member> <role> [reason]=  | Grants after a confirm that lists privileged permissions |
+| =revoke <member> <role> [reason]= | Removes after a confirm, releases the ledger row         |
+| =sync-dividers [member]= | One member direct, whole server behind a confirm, capped  |
+| =inspect <member>=       | Ledger by source plus any pending snapshot, read only     |
+| =restore <member>=       | Runs a pending snapshot now, confirms first               |
+| =panel create <id>=      | Publishes a configured panel to its channel               |
+| =panel refresh <id>=     | Re-renders in place, heals a vanished message             |
+| =panel list=             | Every recorded panel with surface and state               |
+| =sections detect=        | Proposes sections from the live stack, read only          |
+| =sections show=          | Declared sections in stack order                          |
+| =sections validate=      | Checks the layout against the live server                 |
+| =config show=            | Tier-one settings plus structural counts                  |
+| =config set <key> <value>= | Changes one tier-one key after a confirm                |
+
+Grants are bounded by the actor's own hierarchy: a role at or
+above the invoker's highest role is refused, the guild owner
+excepted.
+
+* Config reference
+
+Per guild, validated by the module schema. An empty config parses
+complete: the module does nothing until a server declares wishes.
+
+Tier one, reachable from =/roles config set=:
+
+| Key                      | Type and default                        |
+|--------------------------+------------------------------------------|
+| =enabled=                | boolean, =true=                          |
+| =entry_role_id=          | snowflake or null, =null=                |
+| =divider_color=          | hex colour, =#232428=                    |
+| =restore.enabled=        | boolean, =true=                          |
+| =restore.settle_window_s= | integer seconds, =60=                   |
+| =restore.max_rearms=     | integer, =2=                             |
+| =restore.notice=         | template with ={dropped}= or null, =null= |
+
+Operations tier, host tooling only: =bot_role_id=, =panels[]=
+(id, surface, channel, entry map, gates, exclusive, max),
+=sections[]= (name, divider, roles, class =tag= or =simple=,
+ordered), =rules[]= (when-shape, then grant or revoke, enforce
+=grant_only= or =strict=), =never_restore[]=, =sanction_roles[]=.
+
+* The provides API
+
+Other modules resolve =getModuleApi('roles')= lazily, api version
+=1=. All functions take plain ids and return plain JSON inside a
+NanoResult, erring honestly while the module is disabled:
+=snapshotRoles=, =getStoredRoles=, =restoreRoles=,
+=applySanctionRoles=, =stripAll=, =syncDividers=, =isSanctioned=,
+=grantRole=, =revokeRole=.
+
+* Health
+
+The module health reports =queue_keys=, =suppression_entries=,
+=broken_panels= (degrades when above zero), =level_blind_rules=
+(degrades when a level rule ran without the leveling module) and
+=pending_restores=.

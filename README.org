@@ -1,0 +1,47 @@
+#+TITLE: nano-module-roles
+#+AUTHOR: Cristian D. Moreno - Kyonax (Cyber Code Syndicate)
+#+OPTIONS: toc:nil num:nil H:3
+#+LANGUAGE: en
+
+Role automation for any Discord server, as a nano-core module:
+self-pick panels on reactions and buttons, derivation rules,
+divider sections with the top-section colour law, departure
+snapshots with rejoin restore, and a moderator command surface
+with confirm flows. The canonical source lives bundled in the
+nano-core repository under =modules/roles/=; this repository is
+its published mirror.
+
+* Install
+
+The module ships with nano-core. It is enabled through the host
+config entry:
+
+#+begin_src json
+{ "modules": ["./modules/roles"] }
+#+end_src
+
+It needs the database service (it refuses to enable without one)
+and declares the =GuildMembers=, =GuildMessageReactions= and
+=GuildModeration= gateway intents. =GuildMembers= is privileged and
+must be enabled in the developer portal.
+
+* Quickstart
+
+Module defaults are EMPTY by law. Everything a server wants is
+per-guild config: tier-one keys move through =/roles config set=,
+structural keys (panels, sections, rules, sanction lists) move
+through the host tooling. See the [[file:MANUAL.org][MANUAL]] for
+every key and command.
+
+1. Set an entry role, =/roles config set entry_role_id <id>=.
+2. Author panels and sections in the guild config, then
+   =/roles panel create <id>= publishes them.
+3. =/roles sections detect= proposes a section layout from the
+   live role stack, read only.
+4. Grants and removals go through =/roles grant= and
+   =/roles revoke=, both behind a confirm step that lists any
+   privileged permissions the role carries.
+
+* License
+
+MIT. The nano-core host is MPL-2.0.
