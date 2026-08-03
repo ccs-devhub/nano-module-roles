@@ -90,6 +90,7 @@ interface HarnessSetup {
   config: Record<string, unknown>;
   members: Record<string, string[]>;
   role_perms?: Record<string, string[]>;
+  members_fetch_error?: boolean;
 }
 
 function makeBot(
@@ -170,6 +171,12 @@ function makeBot(
     members: {
       fetch: async (id?: string): Promise<unknown> => {
         if (id === undefined) {
+          if (setup.members_fetch_error) {
+            throw new Error(
+              'Request with opcode 8 was rate limited. ' +
+              'Retry after 14 seconds.'
+            );
+          }
           return MEMBERS;
         }
 
@@ -367,6 +374,28 @@ describe('sweepGuild', (): void => {
       { name: 'beta', divider_role_id: DIVIDER_B, role_ids: [ROLE_B] },
     ],
   };
+
+  it('errs honestly when the member fetch is rate limited',
+    async (): Promise<void> => {
+      const SERVICE = openTemp();
+      const { bot: BOT, set_calls: CALLS } = makeBot({
+        database: SERVICE,
+        config: SWEEP_CONFIG,
+        members: { u1: [ROLE_A] },
+        members_fetch_error: true,
+      });
+
+      const RESULT = await sweepGuild(BOT, GUILD_ID, {});
+
+      expect(RESULT.ok).toBe(false);
+
+      if (!RESULT.ok) {
+        expect(RESULT.error).toContain('rate limiting');
+      }
+
+      expect(CALLS).toHaveLength(0);
+      SERVICE.close();
+    });
 
   it('dry run returns the full diff with zero writes',
     async (): Promise<void> => {

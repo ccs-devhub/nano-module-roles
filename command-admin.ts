@@ -17,6 +17,7 @@ import {
   TEXT_ROLES_DETECT_NONE,
   TEXT_ROLES_GUILD_ONLY,
   TEXT_ROLES_INSPECT_EMPTY,
+  TEXT_ROLES_MEMBER_FETCH_LIMITED,
   TEXT_ROLES_PANEL_NONE,
   TEXT_ROLES_PANEL_PUBLISHED,
   TEXT_ROLES_PANEL_REFRESHED,
@@ -34,6 +35,7 @@ import {
 import { resyncMemberDividers } from './divider-runtime.js';
 import { runRestore } from './join-pipeline.js';
 import { memberLedger } from './ledger.js';
+import { fetchAllMembersSafe } from './member-fetch.js';
 import { publishPanel, refreshPanel } from './panel-engine.js';
 import type { PanelRow } from './panels.js';
 import { listPanels } from './panels.js';
@@ -337,7 +339,14 @@ async function handleSyncDividers(
   }
 
   const GUILD = interaction.guild as Guild;
-  const MEMBERS = await GUILD.members.fetch();
+  const MEMBERS = await fetchAllMembersSafe(GUILD);
+
+  if (MEMBERS === null) {
+    await interaction.editReply({
+      content: TEXT_ROLES_MEMBER_FETCH_LIMITED,
+    });
+    return;
+  }
   let checked = 0;
   let fixed = 0;
   let deferred = 0;

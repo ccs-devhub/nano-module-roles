@@ -102,6 +102,9 @@ export const TEXT_ROLES_SYNC_CONFIRM =
   'Resync dividers for every member of this server?';
 export const TEXT_ROLES_SYNC_SUMMARY =
   'Checked {checked}, corrected {fixed}, deferred {deferred}.';
+export const TEXT_ROLES_MEMBER_FETCH_LIMITED =
+  'Discord is rate limiting member lookups right now. ' +
+  'Try again in a moment.';
 export const TEXT_ROLES_RESTORE_CONFIRM =
   'Restore the stored roles of {member}?';
 export const TEXT_ROLES_RESTORE_NOTHING =

@@ -1,7 +1,9 @@
 import { applyRoleChange } from './apply-role-change.js';
 import type { RolesConfig } from './config.js';
+import { TEXT_ROLES_MEMBER_FETCH_LIMITED } from './constants.js';
 import { dividerDelta } from './dividers.js';
 import { memberLedger } from './ledger.js';
+import { fetchAllMembersSafe } from './member-fetch.js';
 import { memberFacts } from './rule-runtime.js';
 import { planRuleChanges } from './rules.js';
 
@@ -124,7 +126,11 @@ export async function sweepGuild(
   }
 
   const GUILD = await bot.guilds.fetch(guild_id);
-  const MEMBERS = await GUILD.members.fetch();
+  const MEMBERS = await fetchAllMembersSafe(GUILD);
+
+  if (MEMBERS === null) {
+    return err(TEXT_ROLES_MEMBER_FETCH_LIMITED);
+  }
   /* The fetched-at-start id list; members are re-fetched at action
      time so a stale entry is a skip, never a wrong write. */
   const MEMBER_IDS = Array.from(MEMBERS.keys()) as string[];

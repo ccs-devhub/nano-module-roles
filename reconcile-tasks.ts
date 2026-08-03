@@ -10,6 +10,7 @@ import {
   removeGrants,
   roleLedger
 } from './ledger.js';
+import { fetchAllMembersSafe } from './member-fetch.js';
 import type { ResolvedPanel, ResolvedPanelEntry } from './panels.js';
 import {
   listPanels,
@@ -70,26 +71,8 @@ function guildConfig(bot: Client, guild_id: string): RolesConfig {
     .getGuildModuleConfig<RolesConfig>(guild_id, MODULE_NAME);
 }
 
-/**
- * Full member lists ride the gateway (opcode 8) and boot reconciles
- * several guilds back to back, so a gateway rate limit here is a
- * real outcome, not an exception: the guild defers to the next
- * reconcile pass instead of aborting the whole task.
- */
-async function fetchAllMembersSafe<T>(
-  guild: { id: string; members: { fetch(): Promise<T> } }
-): Promise<T | null> {
-  try {
-    return await guild.members.fetch();
-  } catch (error) {
-    getModuleLogger(MODULE_NAME).warn(
-      { guild_id: guild.id, err: error },
-      'Member fetch failed or rate limited — guild deferred to the ' +
-      'next reconcile pass'
-    );
-    return null;
-  }
-}
+/* The shared safe fetch lives in member-fetch.ts — a rate-limited
+   guild defers to the next reconcile pass here. */
 
 interface ReactionLikeView {
   emoji: { id: string | null; name: string | null };
