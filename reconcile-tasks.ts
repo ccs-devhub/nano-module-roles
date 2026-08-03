@@ -70,6 +70,27 @@ function guildConfig(bot: Client, guild_id: string): RolesConfig {
     .getGuildModuleConfig<RolesConfig>(guild_id, MODULE_NAME);
 }
 
+/**
+ * Full member lists ride the gateway (opcode 8) and boot reconciles
+ * several guilds back to back, so a gateway rate limit here is a
+ * real outcome, not an exception: the guild defers to the next
+ * reconcile pass instead of aborting the whole task.
+ */
+async function fetchAllMembersSafe<T>(
+  guild: { id: string; members: { fetch(): Promise<T> } }
+): Promise<T | null> {
+  try {
+    return await guild.members.fetch();
+  } catch (error) {
+    getModuleLogger(MODULE_NAME).warn(
+      { guild_id: guild.id, err: error },
+      'Member fetch failed or rate limited — guild deferred to the ' +
+      'next reconcile pass'
+    );
+    return null;
+  }
+}
+
 interface ReactionLikeView {
   emoji: { id: string | null; name: string | null };
   users: {
@@ -409,7 +430,12 @@ export const JOIN_CATCHUP_TASK: NanoReconcileTask = {
       }
 
       const GUILD = await BOT.guilds.fetch(_guild_id);
-      const MEMBERS = await GUILD.members.fetch();
+      const MEMBERS = await fetchAllMembersSafe(GUILD);
+
+      if (MEMBERS === null) {
+        REPORT.deferred += 1;
+        continue;
+      }
 
       for (const _member of MEMBERS.values()) {
         if ((_member.joinedTimestamp ?? 0) < WINDOW_START) {
@@ -576,7 +602,12 @@ export const DRIFT_ADOPTION_TASK: NanoReconcileTask = {
       }
 
       const GUILD = await BOT.guilds.fetch(_guild_id);
-      const MEMBERS = await GUILD.members.fetch();
+      const MEMBERS = await fetchAllMembersSafe(GUILD);
+
+      if (MEMBERS === null) {
+        REPORT.deferred += 1;
+        continue;
+      }
 
       for (const _member of MEMBERS.values()) {
         const HELD = _member.roles.cache.map(

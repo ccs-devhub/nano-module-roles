@@ -108,6 +108,7 @@ interface HarnessSetup {
   members?: Record<string, MemberSetup>;
   reactions?: ReactionSetup[];
   message_missing?: boolean;
+  members_fetch_error?: boolean;
 }
 
 interface Harness {
@@ -261,6 +262,12 @@ function makeBot(setup: HarnessSetup): Harness {
     members: {
       fetch: async (id?: string): Promise<unknown> => {
         if (id === undefined) {
+          if (setup.members_fetch_error) {
+            throw new Error(
+              'Request with opcode 8 was rate limited. ' +
+              'Retry after 28 seconds.'
+            );
+          }
           return MEMBERS;
         }
 
@@ -617,6 +624,44 @@ describe('drift-adoption task', (): void => {
       expect(ROWS[0].source).toBe('manual');
       expect(ROWS[0].granted_by).toBeNull();
       expect(HARNESS.set_calls).toHaveLength(0);
+      SERVICE.close();
+    });
+
+  it('defers the guild when the member fetch is rate limited',
+    async (): Promise<void> => {
+      const SERVICE = openTemp();
+
+      recordGrants(SERVICE.getDb(), [{
+        guild_id: GUILD_ID,
+        user_id: 'u1',
+        role_id: ROLE_B,
+        source: 'rule',
+        granted_by: null,
+        granted_at: 1,
+      }]);
+
+      const HARNESS = makeBot({
+        database: SERVICE,
+        members: { u1: { held: [ROLE_A] } },
+        members_fetch_error: true,
+      });
+
+      initReconcileTasks(HARNESS.bot);
+
+      const RESULT = await DRIFT_ADOPTION_TASK.run(makeContext());
+
+      expect(RESULT.ok).toBe(true);
+
+      if (RESULT.ok) {
+        expect(RESULT.data.deferred).toBe(1);
+        expect(RESULT.data.checked).toBe(0);
+        expect(RESULT.data.fixed).toBe(0);
+      }
+
+      const ROWS = memberLedger(SERVICE.getDb(), GUILD_ID, 'u1');
+
+      expect(ROWS).toHaveLength(1);
+      expect(ROWS[0].role_id).toBe(ROLE_B);
       SERVICE.close();
     });
 });
