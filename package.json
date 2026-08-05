@@ -1,6 +1,6 @@
 {
   "name": "@ccs-devhub/nano-module-roles",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Role panels, derivation rules, divider sync, snapshots and rejoin restore for any server. A NanoModule for nano-core.",
   "author": {
     "name": "Cristian D. Moreno - Kyonax",

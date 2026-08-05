@@ -122,6 +122,144 @@ Operations tier, host tooling only: =bot_role_id=, =panels[]=
 ordered), =rules[]= (when-shape, then grant or revoke, enforce
 =grant_only= or =strict=), =never_restore[]=, =sanction_roles[]=.
 
+* Worked examples
+
+Every flow below is field-proven; ids are placeholders.
+
+** A manual grant, end to end
+=/roles grant member: @ada role: NETRUNNER reason: verse key= opens
+an ephemeral confirm card. If the role carries privileged
+permissions the card names them before asking. Confirming issues
+one PATCH, writes a ledger row with source =manual= and the
+invoking moderator as actor, then resyncs the member's dividers:
+when NETRUNNER is the member's second-from-top held section its
+divider appears by itself, the topmost section's divider stays
+deliberately absent so it cannot steal the name colour.
+
+** Publishing a self-pick panel
+Declare the panel in the operations-tier config: one =map= entry
+per role with its =emoji_slot= and label, optional gates and an
+optional =exclusive= or =max= bound. An =emoji_slot= holding a
+bare snowflake names a custom emoji by id; anything else is
+matched as a literal unicode emoji, written escaped here:
+
+#+begin_src json
+{ "panels": [ {
+  "id": "signals",
+  "surface": "reaction",
+  "channel_id": "111111111111111111",
+  "map": [
+    { "role_id": "222222222222222222",
+      "emoji_slot": "444444444444444444",
+      "label": "announcements" },
+    { "role_id": "333333333333333333",
+      "emoji_slot": "\ud83d\udcc5",
+      "label": "events" } ],
+  "exclusive": false,
+  "gates": { "min_account_age_days": 7,
+             "min_guild_tenure_minutes": 10,
+             "refuse_sanctioned": true } } ] }
+#+end_src
+
+Then =/roles panel create id: signals= renders and publishes it.
+The published row freezes that config; later config edits only
+land through =/roles panel refresh id: signals=. A member's pick
+re-checks every gate server-side, a refused pick is un-reacted
+with an ephemeral notice, and an =exclusive= panel swaps roles in
+one delta.
+
+** Bootstrapping sections from a live server
+=/roles sections detect= reads the live role stack and proposes a
+sections layout keyed on the divider colour, read only. Paste the
+proposal into the operations-tier config, order top to bottom
+matching the stack, then =/roles sections validate= checks
+existence, the permission-free divider frame and the live order.
+From then on the module holds dividers automatically: every held
+section's divider except the topmost, added and removed as tag
+roles come and go.
+
+** A departure and the rejoin restore
+A leaving member writes one snapshot row with the held roles and
+an honestly attributed reason, and their ledger rows are
+released. When they rejoin, the entry role is skipped in favor of
+a settle timer, and after the settle window one PATCH restores
+the stored roles as an additive union: currently held roles are
+kept, managed roles, the =never_restore= list, deleted roles and
+roles whose permissions have since grown privileged are excluded,
+with deleted roles named in the notice. Active sanctions are
+always re-applied. =/roles inspect member: @ada= shows the
+pending snapshot; =/roles restore member: @ada= runs it early
+behind a confirm.
+
+** Keeping a server convergent
+=/roles sync-dividers member: @ada= corrects one member in one
+PATCH. =/roles sync-dividers= alone walks the whole server behind
+a confirm, capped, and reports checked and corrected counts
+honestly. The host's reconcile pass runs the module's catch-up
+tasks with the same honest counters; a fully convergent server
+reports every task with zero fixes.
+
+* Operations-tier authoring
+
+Structural config, the =panels[]=, =sections[]=, =rules[]=,
+=never_restore[]=, =sanction_roles[]= and =bot_role_id= keys, is
+deliberately out of reach of =/roles config set=. A server owner
+writes it directly into the host database, per guild, no
+assistant or external tooling required.
+
+The storage is one row per key in the host's =nano_guild_config=
+table, keyed guild id, module id =roles=, key name, with the
+value as JSON text. The whole config is validated by the module's
+zod schema on every read, so a malformed write degrades to
+defaults and logs rather than crashing.
+
+The safe procedure:
+
+1. Author the JSON for the key, matching the config reference
+   shapes.
+2. Validate before writing: any host-side script can import the
+   module's schema and run =ROLES_CONFIG_SCHEMA.safeParse= on the
+   assembled object; =/roles sections validate= double-checks
+   sections against the live server after the write.
+3. Apply while the bot is stopped, or restart afterwards: config
+   reads are cached in the host for the process lifetime, so a
+   direct database write is not seen until the next boot.
+
+#+begin_src sql
+INSERT INTO nano_guild_config
+  (guild_id, module_id, key, value, updated_at)
+VALUES ('<guild id>', 'roles', 'sections', '<json>',
+        CAST(strftime('%s','now') AS INTEGER) * 1000)
+ON CONFLICT (guild_id, module_id, key)
+  DO UPDATE SET value = excluded.value,
+                updated_at = excluded.updated_at;
+#+end_src
+
+* Storage and performance
+
+The module owns three tables beside the host's config table, and
+the design keeps every hot path away from anything that grows.
+
+- =mod_roles_member_roles= :: the live ledger, one row per held
+  grant, clustered on guild, member and role with no JSON at all.
+  Member lookups, leave releases and grant upserts all ride the
+  primary key directly.
+- =mod_roles_snapshots= :: departure history, one row per leave
+  with the held roles as a JSON payload. The payload is only ever
+  read whole by a point lookup at restore time, and a partial
+  index keyed on the pending state means the restore scan touches
+  only pending rows however large the history grows.
+- =mod_roles_panels= :: one row per published panel with the
+  frozen config as a JSON payload, found by message id through a
+  unique index when a pick arrives.
+
+JSON in this schema is payload, never predicate: no query filters
+inside a JSON value, so the blobs cost a microsecond parse after
+an indexed fetch and nothing more. Config reads are cached by the
+host per guild and module, so steady-state event handling does
+not touch the database at all. The composite primary keys give
+keyset pagination for free should any listing ever need pages.
+
 * The provides API
 
 Other modules resolve =getModuleApi('roles')= lazily, api version

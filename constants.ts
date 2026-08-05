@@ -5,7 +5,7 @@
  * a per-guild template in config overrides any constant below.
  */
 
-export const ROLES_VERSION = '0.1.0';
+export const ROLES_VERSION = '0.1.1';
 
 export const TEXT_ROLES_DB_REQUIRED =
   'The roles module needs the database service, it stays disabled ' +

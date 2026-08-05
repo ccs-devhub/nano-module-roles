@@ -7,14 +7,29 @@ Role automation for any Discord server, as a nano-core module:
 self-pick panels on reactions and buttons, derivation rules,
 divider sections with the top-section colour law, departure
 snapshots with rejoin restore, and a moderator command surface
-with confirm flows. The canonical source lives bundled in the
-nano-core repository under =modules/roles/=; this repository is
-its published mirror.
+with confirm flows. This repository is the module's one home,
+development and distribution both. A nano-core host runs it from
+a checkout at =modules/roles= inside the host tree.
 
 * Install
 
-The module ships with nano-core. It is enabled through the host
-config entry:
+Two equivalent paths land the module in a nano-core host.
+
+From the nano-store registry, which pins a released version:
+
+#+begin_src sh
+npm run module -- install roles
+#+end_src
+
+Or as a git checkout inside the host tree, which tracks this
+repository directly:
+
+#+begin_src sh
+git clone https://github.com/ccs-devhub/nano-module-roles \
+  modules/roles
+#+end_src
+
+Either way the host enables it through the config entry:
 
 #+begin_src json
 { "modules": ["./modules/roles"] }
@@ -34,13 +49,18 @@ through the host tooling. See the [[file:MANUAL.org][MANUAL]] for
 every key and command.
 
 1. Set an entry role, =/roles config set entry_role_id <id>=.
-2. Author panels and sections in the guild config, then
+2. =/roles sections detect= proposes a section layout from the
+   live role stack, read only, ready to paste into the config.
+3. Author panels and sections in the guild config, then
    =/roles panel create <id>= publishes them.
-3. =/roles sections detect= proposes a section layout from the
-   live role stack, read only.
 4. Grants and removals go through =/roles grant= and
    =/roles revoke=, both behind a confirm step that lists any
    privileged permissions the role carries.
+
+The MANUAL walks every path with worked examples: day-to-day
+moderation, panel publishing, section bootstrap, departure and
+restore, and the operations-tier config a server owner writes
+directly.
 
 * License
 
